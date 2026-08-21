@@ -1,0 +1,106 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>이슈 로그 - 원어민 강사 출강 관리</title>
+<link rel="stylesheet" href="style.css">
+<script src="common.js"></script>
+</head>
+<body>
+<div id="page-wrap">
+  <div id="head_bar_root"></div>
+
+  <div class="panel">
+    <h3 id="is_title"></h3>
+    <p class="small-muted" style="margin-bottom:14px;">원(어린이집)별·강사별 특이사항을 날짜별로 기록합니다. <a href="teacher_calendar.html">강사 일정관리</a> 캘린더에서 날짜를 클릭하면 그날의 휴가/병가 일정과 이 이슈들이 함께 보입니다.</p>
+
+    <div class="container-flex" style="gap:10px; align-items:flex-end;">
+      <div class="form-group" style="width:150px;"><label>날짜</label><input type="date" id="new_date"></div>
+      <div class="form-group" style="width:150px;">
+        <label>구분</label>
+        <select id="new_category"></select>
+      </div>
+      <div class="form-group" style="width:200px;"><label>대상 (원 이름 / 강사 이름)</label><input id="new_target" placeholder="예: 한강어린이집"></div>
+      <div class="form-group" style="flex:1; min-width:220px;"><label>내용</label><input id="new_text" placeholder="예: 목요일 16:50 수업, 시간 앞당기길 원함 / 여자강사 요청"></div>
+      <button class="btn btn-primary" style="height:36px; margin-bottom:12px;" onclick="addIssue()">등록</button>
+    </div>
+
+    <div class="search-bar">
+      <input type="text" id="search_box" placeholder="날짜, 대상, 내용으로 검색..." oninput="renderList()">
+    </div>
+    <div id="issue_list"></div>
+  </div>
+</div>
+
+<script>
+  const me = requireStaff();
+
+  function init() {
+    if (!me) return;
+    renderHeadBar("issues");
+    document.getElementById("is_title").textContent = siteLabel("headings.issues_title", DEFAULT_SITE_SETTINGS.headings.issues_title);
+    document.getElementById("new_category").innerHTML = ISSUE_CATEGORIES.map(c => `<option value="${c}">${c}</option>`).join("");
+    document.getElementById("new_date").valueAsDate = new Date();
+    renderList();
+  }
+
+  function addIssue() {
+    const date = document.getElementById("new_date").value;
+    const category = document.getElementById("new_category").value;
+    const targetName = document.getElementById("new_target").value.trim();
+    const text = document.getElementById("new_text").value.trim();
+    if (!date || !text) { alert("날짜와 내용은 필수입니다."); return; }
+
+    const issues = getIssues();
+    issues.push({ id: uid("is"), date, category, targetName, text, author: me.name, createdAt: new Date().toISOString() });
+    saveIssues(issues);
+    document.getElementById("new_target").value = "";
+    document.getElementById("new_text").value = "";
+    renderList();
+  }
+
+  function deleteIssue(id) {
+    if (!confirm("해당 이슈를 삭제하시겠습니까?")) return;
+    saveIssues(getIssues().filter(i => i.id !== id));
+    renderList();
+  }
+
+  function renderList() {
+    const query = document.getElementById("search_box").value;
+    let list = getIssues().filter(i => matchesQuery([i.date, i.targetName, i.text, i.category, i.author], query));
+    list.sort((a, b) => (a.date < b.date ? 1 : a.date > b.date ? -1 : (a.createdAt < b.createdAt ? 1 : -1)));
+
+    const holder = document.getElementById("issue_list");
+    if (list.length === 0) { holder.innerHTML = `<p class="small-muted">${query ? "검색 결과가 없습니다." : "등록된 이슈가 없습니다."}</p>`; return; }
+
+    // 날짜별로 그룹
+    const byDate = {};
+    list.forEach(i => { if (!byDate[i.date]) byDate[i.date] = []; byDate[i.date].push(i); });
+    const dates = Object.keys(byDate).sort((a, b) => (a < b ? 1 : -1));
+
+    holder.innerHTML = dates.map(date => `
+      <details class="mgr-group" open>
+        <summary>📅 ${escapeHtml(date)} <span class="badge">${byDate[date].length}</span></summary>
+        ${byDate[date].map(issueItemHtml).join("")}
+      </details>
+    `).join("");
+  }
+
+  function issueItemHtml(i) {
+    const canDelete = me.role === "admin" || i.author === me.name;
+    return `
+      <div class="note-item">
+        <div class="note-head">
+          <span><span class="visa-badge">${escapeHtml(i.category)}</span> ${i.targetName ? `<b>${escapeHtml(i.targetName)}</b> · ` : ""}<span class="note-author">${escapeHtml(i.author)}</span></span>
+          ${canDelete ? `<a href="#" onclick="deleteIssue('${i.id}'); return false;" style="color:#ef4444;">삭제</a>` : ""}
+        </div>
+        <div class="note-text">${escapeHtml(i.text)}</div>
+      </div>
+    `;
+  }
+
+  init();
+</script>
+</body>
+</html>

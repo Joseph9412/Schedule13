@@ -1,0 +1,106 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Office/Remote 근무 관리 - 원어민 강사 출강 관리</title>
+<link rel="stylesheet" href="style.css">
+<script src="common.js"></script>
+</head>
+<body>
+<div id="page-wrap">
+  <div id="head_bar_root"></div>
+
+  <div class="panel">
+    <h3 id="wb_title"></h3>
+    <p class="small-muted" style="margin-bottom:14px;">어린이집 수업 스케줄과는 별개로, 강사의 Office(사무실 근무) / Remote(재택 근무) 시간을 등록합니다.
+      여기 등록된 시간은 다른 강사·다른 근무 항목과 <b>겹쳐도 충돌 검사를 하지 않습니다.</b></p>
+
+    <div class="form-group" style="max-width:340px;">
+      <label>강사 선택</label>
+      <input type="text" id="teacher_q" list="dl_teacher" placeholder="강사 이름 검색... (예: Miriam)" autocomplete="off">
+      <datalist id="dl_teacher"></datalist>
+      <input type="hidden" id="teacher_id">
+    </div>
+
+    <div id="add_box" style="display:none; border:1px dashed #cbd5e1; border-radius:8px; padding:14px; margin:14px 0;">
+      <div class="container-flex" style="gap:10px; align-items:flex-end;">
+        <div class="form-group" style="width:120px;">
+          <label>요일</label>
+          <select id="wb_day">
+            <option value="월요일">월요일</option><option value="화요일">화요일</option><option value="수요일">수요일</option>
+            <option value="목요일">목요일</option><option value="금요일">금요일</option>
+          </select>
+        </div>
+        <div class="form-group" style="width:120px;"><label>시작 시간</label><input type="time" id="wb_start" step="600" value="09:00"></div>
+        <div class="form-group" style="width:120px;"><label>종료 시간</label><input type="time" id="wb_end" step="600" value="10:00"></div>
+        <div class="form-group" style="width:120px;">
+          <label>구분</label>
+          <select id="wb_type"></select>
+        </div>
+        <div class="form-group" style="flex:1; min-width:160px;"><label>메모 (선택)</label><input id="wb_memo" placeholder="예: 서류 정리, 화상 미팅 등"></div>
+        <button class="btn btn-primary" style="height:36px; margin-bottom:12px;" onclick="addBlock()">추가</button>
+      </div>
+    </div>
+
+    <div id="list_holder"></div>
+  </div>
+</div>
+
+<script>
+  const me = requireStaff();
+
+  function init() {
+    if (!me) return;
+    renderHeadBar("workblocks");
+    document.getElementById("wb_title").textContent = siteLabel("headings.workblocks_title", "Office / Remote 근무시간 관리");
+    document.getElementById("wb_type").innerHTML = WORK_TYPES.map(t => `<option value="${t}">${t}</option>`).join("");
+    fillDatalist("dl_teacher", getTeachers());
+    bindNamePicker("teacher_q", "teacher_id", getTeachers);
+    document.getElementById("teacher_q").addEventListener("change", onTeacherPick);
+    document.getElementById("teacher_q").addEventListener("input", onTeacherPick);
+
+    window.__deleteWorkBlock = deleteBlock;
+  }
+
+  function onTeacherPick() {
+    const teacherId = document.getElementById("teacher_id").value;
+    document.getElementById("add_box").style.display = teacherId ? "block" : "none";
+    renderList();
+  }
+
+  function addBlock() {
+    const teacherId = document.getElementById("teacher_id").value;
+    if (!teacherId) { alert("강사를 먼저 선택해주세요."); return; }
+    const day = document.getElementById("wb_day").value;
+    const start = document.getElementById("wb_start").value;
+    const end = document.getElementById("wb_end").value;
+    const type = document.getElementById("wb_type").value;
+    const memo = document.getElementById("wb_memo").value.trim();
+    if (!start || !end || timeToMinutes(end) <= timeToMinutes(start)) { alert("시간을 올바르게 입력해주세요."); return; }
+
+    const teacher = getTeachers().find(t => t.id === teacherId);
+    const blocks = getWorkBlocks();
+    blocks.push({ id: uid("wb"), teacherId, teacherName: teacher.name, day, start, end, type, memo, createdAt: new Date().toISOString() });
+    saveWorkBlocks(blocks);
+    document.getElementById("wb_memo").value = "";
+    renderList();
+  }
+
+  function deleteBlock(id) {
+    if (!confirm("해당 근무 항목을 삭제하시겠습니까?")) return;
+    saveWorkBlocks(getWorkBlocks().filter(b => b.id !== id));
+    renderList();
+  }
+
+  function renderList() {
+    const teacherId = document.getElementById("teacher_id").value;
+    const holder = document.getElementById("list_holder");
+    if (!teacherId) { holder.innerHTML = `<p class="small-muted">강사를 선택하면 등록된 근무시간이 보입니다.</p>`; return; }
+    renderWorkBlockTable(teacherId, holder, true);
+  }
+
+  init();
+</script>
+</body>
+</html>
